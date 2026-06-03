@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Review Us</title>
+    <style>
+        :root {
+            --bg: #f4f6f8;
+            --accent: #ff6b6b;
+            --gold: #f9a825;
+            --shadow: 0 10px 30px rgba(0,0,0,0.2);
+            --radius: 16px;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #e9ecef 0%, #f4f6f8 50%, #e9ecef 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            user-select: none;
+            padding: 20px;
+        }
+        .parent-container {
+            background: white;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 40px 30px;
+            max-width: 520px;
+            width: 100%;
+            z-index: 1;
+        }
+        .parent-container h1 {
+            font-size: 1.9rem;
+            font-weight: 700;
+            color: #222;
+            margin-bottom: 10px;
+        }
+        .parent-container p {
+            color: #555;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
+        .start-btn {
+            display: inline-block;
+            padding: 14px 32px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(255,107,107,0.4);
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            margin: 10px 0;
+        }
+        .start-btn:hover {
+            background: #ff5252;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255,107,107,0.55);
+        }
+        .escape-hint {
+            margin-top: 20px;
+            font-size: 0.8rem;
+            color: #856404;
+            background: #fff3cd;
+            padding: 8px 14px;
+            border-radius: 8px;
+            display: inline-block;
+            border: 1px solid #ffc107;
+        }
+        .escape-hint kbd {
+            background: #856404;
+            color: #fff;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+        .status-text {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 18px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="parent-container" id="originalParent">
+        <h1>🌟 We Value Your Feedback!</h1>
+        <p>Click below to review us. <br>Your honest rating means the world to us.</p>
+        <button class="start-btn" id="startReviewBtn">Review Us ⭐</button>
+        <div class="status-text" id="statusMessage">Ready to start. (Front pop‑up will take over)</div>
+        <div class="escape-hint">
+            We hope to see your review!
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ---------- GLOBAL STATE ----------
+            let currentState = 'idle'; // idle | stars | areYouSure | twoShouts | infinite | reviewed | stopped
+            let activePopups = {}; // { type: windowRef }
+            let shoutClosedCount = 0;
+            let infiniteInterval = null;
+            let floatingPopupRefs = []; // references to open floating popup windows
+            const MAX_FLOATING = 40;
+            let isStopped = false;
+            let frontPopupWindow = null; // The popup that acts as "front window" managing everything
+
+            const statusEl = document.getElementById('statusMessage');
+            const startBtn = document.getElementById('startReviewBtn');
+
+            // ---------- POPUP HTML GENERATORS (each is a full page) ----------
+            function getStarsPopupHTML() {
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Review Us ⭐</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f9fafb; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+                    .card { background: white; border-radius: 20px; box-shadow: 0 15px 40px rgba(0,0,0,0.15); padding: 35px 30px; text-align: center; max-width: 400px; width: 100%; position: relative; animation: popIn 0.3s ease; }
+                    @keyframes popIn { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+                    .emoji { font-size: 3rem; }
+                    .star-rating { display: flex; justify-content: center; gap: 8px; margin: 20px 0; }
+                    .star-btn { background: none; border: none; font-size: 3rem; cursor: pointer; color: #d0d0d0; transition: 0.15s; }
+                    .star-btn.hovered, .star-btn.selected { color: #f9a825; text-shadow: 0 0 18px rgba(249,168,37,0.5); }
+                    .star-btn:active { transform: scale(0.9); }
+                    .btn { padding: 12px 28px; border-radius: 50px; font-weight: 700; border: none; cursor: pointer; transition: 0.2s; font-size: 1rem; letter-spacing: 0.3px; }
+                    .btn-primary { background: #ff6b6b; color: white; box-shadow: 0 4px 12px rgba(255,107,107,0.4); }
+                    .btn-primary:hover { background: #ff5252; }
+                    .btn-ghost { background: transparent; color: #999; }
+                    .close-x { position: absolute; top: 12px; right: 18px; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #aaa; }
+                </style></head><body>
+                <div class="card">
+                    <button class="close-x" id="closeBtn">✕</button>
+                    <div class="emoji">🤔</div>
+                    <h2>Can you click any star for escaping the virus?</h2>
+                    <div class="star-rating" id="starContainer">
+                        <button class="star-btn" data-star="1">★</button>
+                        <button class="star-btn" data-star="2">★</button>
+                        <button class="star-btn" data-star="3">★</button>
+                        <button class="star-btn" data-star="4">★</button>
+                        <button class="star-btn" data-star="5">★</button>
+                    </div>
+                    <p id="ratingLabel" style="color:#888;min-height:20px;">Click a star to rate</p>
+                    <button class="btn btn-primary" id="submitBtn" disabled style="opacity:0.5;">Submit Review ✨</button>
+                    <br><br>
+                    <button class="btn btn-ghost" id="noThanksBtn">No thanks, maybe later</button>
+                </div>
+                <script>
+                    const stars = document.querySelectorAll('.star-btn');
+                    const label = document.getElementById('ratingLabel');
+                    const submitBtn = document.getElementById('submitBtn');
+                    let selected = 0;
+                    stars.forEach(btn => {
+                        btn.addEventListener('mouseenter', () => {
+                            if (selected) return;
+                            updateStars(parseInt(btn.dataset.star), 'hovered');
+                            label.textContent = ['','Terrible 😞','Not great 😕','Okay 🙂','Good! 😊','Amazing! 🤩'][parseInt(btn.dataset.star)];
+                        });
+                        btn.addEventListener('click', () => {
+                            selected = parseInt(btn.dataset.star);
+                            updateStars(selected, 'selected');
+                            stars.forEach(b => b.classList.remove('hovered'));
+                            label.textContent = ['','Terrible 😞','Not great 😕','Okay 🙂','Good! 😊','Amazing! 🤩'][selected];
+                            submitBtn.disabled = false;
+                            submitBtn.style.opacity = '1';
+                            submitBtn.textContent = 'Submit ' + selected + '-Star Review! 🎉';
+                        });
+                    });
+                    document.getElementById('starContainer').addEventListener('mouseleave', () => {
+                        if (!selected) { updateStars(0,'hovered'); label.textContent='Click a star to rate'; }
+                    });
+                    function updateStars(count, cls) {
+                        stars.forEach(b => {
+                            b.classList.remove('hovered','selected');
+                            if (parseInt(b.dataset.star) <= count) b.classList.add(cls);
+                        });
+                    }
+                    submitBtn.addEventListener('click', () => {
+                        if (selected > 0 && window.opener && !window.opener.closed) {
+                            window.opener.reviewSubmitted(selected);
+                        }
+                        window.close();
+                    });
+                    document.getElementById('noThanksBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.starsPopupClosed();
+                        window.close();
+                    });
+                    document.getElementById('closeBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.starsPopupClosed();
+                        window.close();
+                    });
+                    window.addEventListener('beforeunload', () => {
+                        if (window.opener && !window.opener.closed && selected === 0) {
+                            window.opener.starsPopupClosed();
+                        }
+                    });
+                <\/script></body></html>`;
+            }
+
+            function getAreYouSurePopupHTML() {
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Are you sure? 🥺</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f9fafb; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+                    .card { background: white; border-radius: 20px; box-shadow: 0 15px 40px rgba(0,0,0,0.15); padding: 30px; text-align: center; max-width: 380px; animation: shakePop 0.5s; position: relative; }
+                    @keyframes shakePop { 0%,100%{transform:translateX(0);} 20%{transform:translateX(-8px);} 40%{transform:translateX(8px);} 60%{transform:translateX(-6px);} 80%{transform:translateX(6px);} }
+                    .emoji { font-size: 3rem; }
+                    .btn { padding: 12px 24px; border-radius: 50px; font-weight: 700; border: none; cursor: pointer; font-size: 1rem; margin: 8px; }
+                    .btn-primary { background: #ff6b6b; color: white; }
+                    .btn-ghost { background: transparent; color: #999; }
+                    .close-x { position: absolute; top: 12px; right: 18px; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #aaa; }
+                </style></head><body>
+                <div class="card">
+                    <button class="close-x" id="closeBtn">✕</button>
+                    <div class="emoji">🥺</div>
+                    <h2>Are you sure you don't want to give us a review?</h2>
+                    <button class="btn btn-primary" id="giveReviewBtn">Click for virus!</button>
+                    <button class="btn btn-ghost" id="noBtn">No thanks</button>
+                </div>
+                <script>
+                    document.getElementById('giveReviewBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.requestGiveReview();
+                        window.close();
+                    });
+                    document.getElementById('noBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.areYouSureClosed();
+                        window.close();
+                    });
+                    document.getElementById('closeBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.areYouSureClosed();
+                        window.close();
+                    });
+                <\/script></body></html>`;
+            }
+
+            function getShoutPopupHTML(id) {
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>GIVE US A REVIEW!!! 😡</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f9fafb; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+                    .card { background: white; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); padding: 25px; text-align: center; max-width: 360px; animation: shake 0.6s; }
+                    @keyframes shake { 0%,100%{transform:translateX(0);} 20%{transform:translateX(-6px);} 40%{transform:translateX(6px);} 60%{transform:translateX(-4px);} 80%{transform:translateX(4px);} }
+                    .emoji { font-size: 3rem; }
+                    h2 { color: #e53935; font-size: 1.6rem; }
+                    .btn { padding: 12px 20px; border-radius: 50px; font-weight: 700; border: none; cursor: pointer; margin: 8px; font-size: 0.9rem; }
+                    .btn-primary { background: #ff6b6b; color: white; }
+                    .btn-ghost { background: #eee; color: #333; }
+                    .close-x { position: absolute; top: 10px; right: 16px; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #aaa; }
+                </style></head><body>
+                <div class="card">
+                    <button class="close-x" id="closeBtn">✕</button>
+                    <div class="emoji">😡</div>
+                    <h2>GIVE US A REVIEW!!!</h2>
+                    <button class="btn btn-primary" id="okayBtn">Click for virus ⭐</button>
+                    <button class="btn btn-ghost" id="noBtn">NO! GO AWAY!</button>
+                </div>
+                <script>
+                    const id = "${id}";
+                    document.getElementById('okayBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.requestGiveReview();
+                        window.close();
+                    });
+                    document.getElementById('noBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.shoutPopupClosed(id);
+                        window.close();
+                    });
+                    document.getElementById('closeBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.shoutPopupClosed(id);
+                        window.close();
+                    });
+                <\/script></body></html>`;
+            }
+
+            function getFloatingPopupHTML(message) {
+                const rotation = (Math.random() - 0.5) * 6;
+                return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Review Reminder</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: transparent; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+                    .floating-card { background: white; border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.25); padding: 16px 18px; text-align: center; max-width: 250px; transform: rotate(${rotation}deg); position: relative; animation: popIn 0.3s ease; }
+                    @keyframes popIn { 0% { transform: scale(0.8) rotate(${rotation}deg); opacity: 0; } 100% { transform: scale(1) rotate(${rotation}deg); opacity: 1; } }
+                    .popup-msg { font-weight: 600; margin-bottom: 8px; color: #333; line-height: 1.4; font-size: 0.9rem; }
+                    .popup-action { display: inline-block; font-size: 0.8rem; color: #ff6b6b; cursor: pointer; text-decoration: underline; font-weight: 600; margin-top: 4px; }
+                    .close-x { position: absolute; top: 5px; right: 10px; background: none; border: none; font-size: 1.2rem; cursor: pointer; color: #aaa; }
+                </style></head><body>
+                <div class="floating-card">
+                    <button class="close-x" id="closeFloat">✕</button>
+                    <div class="popup-msg">${message}</div>
+                    <span class="popup-action" id="reviewAction">Click for virus</span>
+                </div>
+                <script>
+                    document.getElementById('closeFloat').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.floatingPopupClosed(window.name);
+                        window.close();
+                    });
+                    document.getElementById('reviewAction').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) window.opener.requestGiveReviewFromFloating();
+                        window.close();
+                    });
+                <\/script></body></html>`;
+            }
+
+            // ---------- POPUP OPENING UTILS ----------
+            function openPopup(html, name, width = 480, height = 580, left = 300, top = 150) {
+                if (isStopped || currentState === 'reviewed') return null;
+                const popup = window.open('about:blank', name, `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+                if (!popup) {
+                    alert('Not available');
+                    return null;
+                }
+                popup.document.write(html);
+                popup.document.close();
+                return popup;
+            }
+
+            function closeAllActivePopups() {
+                Object.values(activePopups).forEach(ref => {
+                    if (ref && !ref.closed) try { ref.close(); } catch(e) {}
+                });
+                activePopups = {};
+                shoutClosedCount = 0;
+            }
+
+            function closeAllFloatingPopups() {
+                floatingPopupRefs.forEach(ref => {
+                    if (ref && !ref.closed) try { ref.close(); } catch(e) {}
+                });
+                floatingPopupRefs = [];
+            }
+
+            // ---------- CALLBACKS FROM POPUPS (attached to window) ----------
+            window.starsPopupClosed = function() {
+                if (isStopped || currentState === 'reviewed') return;
+                currentState = 'areYouSure';
+                closeAllActivePopups();
+                const popup = openPopup(getAreYouSurePopupHTML(), 'areYouSure', 460, 520, 320, 160);
+                if (popup) activePopups['areYouSure'] = popup;
+                updateStatus('Are you sure? pop‑up opened.');
+            };
+
+            window.areYouSureClosed = function() {
+                if (isStopped || currentState === 'reviewed') return;
+                currentState = 'twoShouts';
+                closeAllActivePopups();
+                shoutClosedCount = 0;
+                const shout1 = openPopup(getShoutPopupHTML('shout1'), 'shout1', 400, 480, 280, 180);
+                const shout2 = openPopup(getShoutPopupHTML('shout2'), 'shout2', 400, 480, 720, 260);
+                if (shout1) activePopups['shout1'] = shout1;
+                if (shout2) activePopups['shout2'] = shout2;
+                updateStatus('Two shout pop‑ups opened.');
+            };
+
+            window.shoutPopupClosed = function(id) {
+                if (isStopped || currentState === 'reviewed') return;
+                delete activePopups[id];
+                shoutClosedCount++;
+                if (shoutClosedCount >= 2 && currentState === 'twoShouts') {
+                    closeAllActivePopups();
+                    startInfiniteMode();
+                }
+            };
+
+            window.requestGiveReview = function() {
+                if (isStopped || currentState === 'reviewed') return;
+                closeAllActivePopups();
+                closeAllFloatingPopups();
+                stopInfiniteInterval();
+                currentState = 'stars';
+                const popup = openPopup(getStarsPopupHTML(), 'stars', 500, 620, 300, 140);
+                if (popup) activePopups['stars'] = popup;
+                updateStatus('Review pop‑up opened again.');
+            };
+
+            window.requestGiveReviewFromFloating = function() {
+                window.requestGiveReview();
+            };
+
+            window.floatingPopupClosed = function(name) {
+                // Remove from tracking
+                floatingPopupRefs = floatingPopupRefs.filter(ref => ref && !ref.closed && ref.name !== name);
+                // Spawn 1-2 more floating popups if still in infinite mode
+                if (currentState === 'infinite' && !isStopped) {
+                    const count = Math.floor(Math.random() * 2) + 1;
+                    for (let i = 0; i < count; i++) {
+                        setTimeout(() => spawnFloatingPopup(), Math.random() * 400);
+                    }
+                }
+            };
+
+            window.reviewSubmitted = function(rating) {
+                if (isStopped) return;
+                isStopped = true;
+                currentState = 'reviewed';
+                closeAllActivePopups();
+                closeAllFloatingPopups();
+                stopInfiniteInterval();
+                updateStatus(`Thank you for your ${rating}-star review! 🎉`);
+
+                const thankPop = openPopup(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Thank You!</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0fdf0; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+                    .card { background: white; border-radius: 20px; padding: 30px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.2); animation: popIn 0.4s; }
+                    @keyframes popIn { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+                    .emoji { font-size: 3rem; }
+                    .btn { margin-top: 15px; padding: 10px 20px; border-radius: 50px; background: #4caf50; color: white; border: none; font-weight: 700; cursor: pointer; }
+                </style></head><body><div class="card"><span class="emoji">🎉</span><h2>Thank You!</h2><p>You gave us ${rating} star${rating>1?'s':''}.<br>All popups have stopped.</p><button class="btn" onclick="window.close()">You're welcome! 😊</button></div></body></html>`, 'thankYou', 420, 350, 400, 200);
+            };
+
+            // ---------- INFINITE FLOATING POPUPS (real windows) ----------
+            const infiniteMessages = [
+                "You should have just given us a review! 😢",
+                "You can still give a review! Click here...",
+                "It's not too late! ⭐⭐⭐⭐⭐",
+                "Just one little review? Please? 🥺",
+                "We really need those reviews!",
+                "Why won't you review us? 😭",
+                "Pretty please with sugar on top? 🍬",
+                "REVIEW US NOW! 😤",
+                "This could all stop if you just reviewed...",
+                "Still waiting for that review... ⏰",
+                "Click here to end the madness!",
+                "I'll stop if you give a review! Promise! 🤞",
+                "Look, a shiny review button! ✨",
+                "Your review means everything to us! 💔",
+                "Don't you care about our feelings?",
+                "Even a 1-star review would do! Just review!",
+                "The popups will continue until morale improves!",
+                "Resistance is futile. Give us a review.",
+                "You could've avoided all this... 😅",
+                "Last chance for a review! (Just kidding, there's more)",
+                "We know you're still there... 👀",
+                "Reviews feed our souls! 🌟",
+                "Click. The. Stars. ⭐",
+                "This is getting ridiculous, isn't it? 😂",
+                "Just one tap and it all goes away...",
+                "We have all day. Do you? ⌛",
+                "Surrender to the review! 🏳️",
+            ];
+
+            function getRandomMessage() {
+                return infiniteMessages[Math.floor(Math.random() * infiniteMessages.length)];
+            }
+
+            function spawnFloatingPopup() {
+                if (isStopped || currentState !== 'infinite') return;
+                if (floatingPopupRefs.length >= MAX_FLOATING) return;
+                const msg = getRandomMessage();
+                const left = Math.floor(Math.random() * (window.screen.width - 300)) + 50;
+                const top = Math.floor(Math.random() * (window.screen.height - 300)) + 50;
+                const name = 'float' + Date.now() + Math.random();
+                const popup = openPopup(getFloatingPopupHTML(msg), name, 280, 160, left, top);
+                if (popup) {
+                    floatingPopupRefs.push(popup);
+                    // auto-remove after some time
+                    setTimeout(() => {
+                        if (popup && !popup.closed) {
+                            popup.close();
+                            floatingPopupRefs = floatingPopupRefs.filter(ref => ref !== popup);
+                        }
+                    }, 12000 + Math.random() * 6000);
+                }
+            }
+
+            function startInfiniteMode() {
+                if (isStopped || currentState === 'reviewed') return;
+                currentState = 'infinite';
+                updateStatus('Infinite review reminders started.');
+                for (let i = 0; i < 5; i++) setTimeout(() => spawnFloatingPopup(), i * 150);
+                infiniteInterval = setInterval(() => {
+                    if (isStopped || currentState !== 'infinite') {
+                        clearInterval(infiniteInterval);
+                        return;
+                    }
+                    if (floatingPopupRefs.length < MAX_FLOATING) spawnFloatingPopup();
+                    if (Math.random() < 0.4 && floatingPopupRefs.length < MAX_FLOATING-1) {
+                        setTimeout(() => spawnFloatingPopup(), Math.random() * 500);
+                    }
+                }, 800 + Math.random() * 700);
+            }
+
+            function stopInfiniteInterval() {
+                if (infiniteInterval) { clearInterval(infiniteInterval); infiniteInterval = null; }
+                closeAllFloatingPopups();
+            }
+
+            // ---------- STOP EVERYTHING (Ctrl+Z) ----------
+            function stopAll() {
+                if (isStopped && currentState === 'reviewed') return;
+                isStopped = true;
+                currentState = 'stopped';
+                closeAllActivePopups();
+                closeAllFloatingPopups();
+                stopInfiniteInterval();
+                updateStatus('All popups stopped. (Ctrl+Z)');
+                const toast = openPopup(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Stopped</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #333; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; color: white; }
+                    .msg { background: #444; padding: 25px 35px; border-radius: 50px; font-weight: 700; font-size: 1.2rem; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: popIn 0.4s; }
+                    @keyframes popIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+                </style></head><body><div class="msg">🛑 All popups stopped!</div><script>setTimeout(()=>window.close(),2000);<\/script></body></html>`, 'stoppedToast', 380, 200, 500, 300);
+            }
+
+            document.addEventListener('keydown', function(e) {
+                if (e.ctrlKey && (e.key === 'z' || e.key === 'Z')) {
+                    e.preventDefault();
+                    stopAll();
+                }
+            });
+
+            // ---------- FRONT POPUP (takes over as main interaction) ----------
+            function openFrontPopup() {
+                if (frontPopupWindow && !frontPopupWindow.closed) {
+                    frontPopupWindow.focus();
+                    return;
+                }
+                const frontHTML = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Review Experience 🌟</title><style>
+                    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f4f6f8; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; text-align: center; }
+                    .container { background: white; border-radius: 20px; padding: 40px 30px; box-shadow: 0 15px 40px rgba(0,0,0,0.2); max-width: 420px; }
+                    h1 { font-size: 1.8rem; color: #222; }
+                    p { color: #555; margin-bottom: 15px; }
+                    .btn { padding: 14px 30px; background: #ff6b6b; color: white; border: none; border-radius: 50px; font-weight: 700; font-size: 1rem; cursor: pointer; }
+                    .btn:hover { background: #ff5252; }
+                    .hint { margin-top: 20px; font-size: 0.75rem; color: #856404; background: #fff3cd; padding: 6px 12px; border-radius: 6px; display: inline-block; }
+                </style></head><body>
+                <div class="container">
+                    <h1>🌟 Welcome!</h1>
+                    <p>This pop‑up manages your review experience.<br>Click below to start.</p>
+                    <button class="btn" id="frontStartBtn">Give revieuw ⭐</button>
+                </div>
+                <script>
+                    document.getElementById('frontStartBtn').addEventListener('click', () => {
+                        if (window.opener && !window.opener.closed) {
+                            window.opener.startReviewFromFront();
+                        }
+                    });
+                    window.addEventListener('beforeunload', () => {
+                        if (window.opener && !window.opener.closed) {
+                            window.opener.frontPopupClosed();
+                        }
+                    });
+                <\/script></body></html>`;
+                frontPopupWindow = window.open('about:blank', 'frontPopup', 'width=500,height=500,left=250,top=150');
+                if (frontPopupWindow) {
+                    frontPopupWindow.document.write(frontHTML);
+                    frontPopupWindow.document.close();
+                }
+            }
+
+            window.startReviewFromFront = function() {
+                if (isStopped || currentState === 'reviewed') return;
+                closeAllActivePopups();
+                closeAllFloatingPopups();
+                stopInfiniteInterval();
+                currentState = 'stars';
+                const popup = openPopup(getStarsPopupHTML(), 'stars', 500, 620, 300, 140);
+                if (popup) activePopups['stars'] = popup;
+                updateStatus('Review pop‑up opened.');
+            };
+
+            window.frontPopupClosed = function() {
+                // Reopen front popup if not stopped
+                if (!isStopped && currentState !== 'reviewed' && currentState !== 'stopped') {
+                    setTimeout(() => openFrontPopup(), 500);
+                }
+            };
+
+            // ---------- START BUTTON IN ORIGINAL PARENT ----------
+            startBtn.addEventListener('click', () => {
+                openFrontPopup();
+                if (isStopped || currentState === 'reviewed') return;
+                window.startReviewFromFront();
+            });
+
+            function updateStatus(msg) {
+                if (statusEl) statusEl.textContent = msg;
+            }
+
+            // Open front popup automatically after load
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    openFrontPopup();
+                }, 800);
+            });
+
+            console.log('%c🌟 Please give revieuw.',
+                'font-size:1.1em;font-weight:bold;', 'color:#888;', 'color:#4caf50;');
+        })();
+    </script>
+</body>
+</html>
